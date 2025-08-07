@@ -6,9 +6,13 @@ import {
   type Slider,
   type InsertSlider,
   type Inquiry,
-  type InsertInquiry
+  type InsertInquiry,
+  type User,
+  type InsertUser,
+  type Session
 } from "@shared/schema";
 import { randomUUID } from "crypto";
+import bcrypt from "bcryptjs";
 
 export interface IStorage {
   // Categories
@@ -31,6 +35,19 @@ export interface IStorage {
   // Inquiries
   createInquiry(inquiry: InsertInquiry): Promise<Inquiry>;
   getInquiries(): Promise<Inquiry[]>;
+  
+  // Users
+  createUser(user: InsertUser): Promise<User>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  getUserById(id: string): Promise<User | undefined>;
+  updateUser(id: string, user: Partial<User>): Promise<User>;
+  getUsers(): Promise<User[]>;
+  
+  // Sessions
+  createSession(userId: string, token: string, expiresAt: string): Promise<Session>;
+  getSessionByToken(token: string): Promise<Session | undefined>;
+  deleteSession(token: string): Promise<void>;
+  deleteUserSessions(userId: string): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -38,12 +55,16 @@ export class MemStorage implements IStorage {
   private products: Map<string, Product>;
   private sliders: Map<string, Slider>;
   private inquiries: Map<string, Inquiry>;
+  private users: Map<string, User>;
+  private sessions: Map<string, Session>;
 
   constructor() {
     this.categories = new Map();
     this.products = new Map();
     this.sliders = new Map();
     this.inquiries = new Map();
+    this.users = new Map();
+    this.sessions = new Map();
     this.seedData();
   }
 
@@ -318,6 +339,48 @@ export class MemStorage implements IStorage {
     sliders.forEach(slider => {
       this.sliders.set(slider.id, slider);
     });
+
+    // Seed users with default accounts
+    this.seedUsers();
+  }
+
+  private async seedUsers() {
+    const defaultUsers = [
+      {
+        id: "super-admin-1",
+        email: "superadmin@procatalog.com",
+        password: await bcrypt.hash("superadmin123", 10),
+        fullName: "Super Admin",
+        role: "super_admin" as const,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: "admin-1",
+        email: "admin@procatalog.com",
+        password: await bcrypt.hash("admin123", 10),
+        fullName: "Admin User",
+        role: "admin" as const,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: "user-1",
+        email: "user@procatalog.com",
+        password: await bcrypt.hash("user123", 10),
+        fullName: "Regular User",
+        role: "user" as const,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
+    ];
+
+    defaultUsers.forEach(user => {
+      this.users.set(user.id, user);
+    });
   }
 
   async getCategories(): Promise<Category[]> {
@@ -400,6 +463,83 @@ export class MemStorage implements IStorage {
   async getInquiries(): Promise<Inquiry[]> {
     return Array.from(this.inquiries.values())
       .sort((a, b) => new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime());
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const id = randomUUID();
+    const hashedPassword = await bcrypt.hash(insertUser.password, 10);
+    const user: User = {
+      ...insertUser,
+      id,
+      password: hashedPassword,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    this.users.set(id, user);
+    return user;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find(user => user.email === email);
+  }
+
+  async getUserById(id: string): Promise<User | undefined> {
+    return this.users.get(id);
+  }
+
+  async updateUser(id: string, updateData: Partial<User>): Promise<User> {
+    const user = this.users.get(id);
+    if (!user) {
+      throw new Error("User not found");
+    }
+    const updatedUser = { 
+      ...user, 
+      ...updateData, 
+      updatedAt: new Date().toISOString() 
+    };
+    this.users.set(id, updatedUser);
+    return updatedUser;
+  }
+
+  async getUsers(): Promise<User[]> {
+    return Array.from(this.users.values())
+      .sort((a, b) => new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime());
+  }
+
+  async createSession(userId: string, token: string, expiresAt: string): Promise<Session> {
+    const id = randomUUID();
+    const session: Session = {
+      id,
+      userId,
+      token,
+      expiresAt,
+      createdAt: new Date().toISOString(),
+    };
+    this.sessions.set(token, session);
+    return session;
+  }
+
+  async getSessionByToken(token: string): Promise<Session | undefined> {
+    const session = this.sessions.get(token);
+    if (session && new Date(session.expiresAt) > new Date()) {
+      return session;
+    }
+    if (session) {
+      this.sessions.delete(token);
+    }
+    return undefined;
+  }
+
+  async deleteSession(token: string): Promise<void> {
+    this.sessions.delete(token);
+  }
+
+  async deleteUserSessions(userId: string): Promise<void> {
+    for (const [token, session] of this.sessions.entries()) {
+      if (session.userId === userId) {
+        this.sessions.delete(token);
+      }
+    }
   }
 }
 

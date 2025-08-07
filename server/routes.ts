@@ -1,10 +1,148 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertInquirySchema, insertProductSchema } from "@shared/schema";
+import { 
+  insertInquirySchema, 
+  insertProductSchema, 
+  insertCategorySchema,
+  loginSchema,
+  registerSchema 
+} from "@shared/schema";
 import { z } from "zod";
+import { 
+  authenticateToken, 
+  requireRole, 
+  generateToken, 
+  comparePassword,
+  type AuthRequest 
+} from "./auth";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Authentication routes
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { email, password } = loginSchema.parse(req.body);
+      
+      const user = await storage.getUserByEmail(email);
+      if (!user || !user.isActive) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      const isValidPassword = await comparePassword(password, user.password);
+      if (!isValidPassword) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      const token = generateToken(user.id);
+      
+      // Return user data without password
+      const { password: _, ...userData } = user;
+      
+      res.json({
+        message: "Login successful",
+        token,
+        user: userData
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          error: "Validation failed",
+          details: error.errors
+        });
+      }
+      res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const userData = registerSchema.parse(req.body);
+      
+      const existingUser = await storage.getUserByEmail(userData.email);
+      if (existingUser) {
+        return res.status(400).json({ error: "Email already registered" });
+      }
+
+      const user = await storage.createUser(userData);
+      const token = generateToken(user.id);
+      
+      // Return user data without password
+      const { password: _, ...userResponse } = user;
+      
+      res.status(201).json({
+        message: "Registration successful",
+        token,
+        user: userResponse
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          error: "Validation failed",
+          details: error.errors
+        });
+      }
+      res.status(500).json({ error: "Registration failed" });
+    }
+  });
+
+  app.get("/api/auth/me", authenticateToken, async (req: AuthRequest, res) => {
+    const { password: _, ...userData } = req.user!;
+    res.json({ user: userData });
+  });
+
+  app.post("/api/auth/logout", authenticateToken, async (req: AuthRequest, res) => {
+    // In a real implementation, you'd invalidate the token
+    res.json({ message: "Logout successful" });
+  });
+
+  // Admin routes
+  app.get("/api/admin/users", 
+    authenticateToken, 
+    requireRole(["super_admin", "admin"]), 
+    async (req, res) => {
+      try {
+        const users = await storage.getUsers();
+        const usersWithoutPasswords = users.map(({ password, ...user }) => user);
+        res.json(usersWithoutPasswords);
+      } catch (error) {
+        res.status(500).json({ error: "Failed to fetch users" });
+      }
+    }
+  );
+
+  app.post("/api/admin/categories", 
+    authenticateToken, 
+    requireRole(["super_admin", "admin"]), 
+    async (req, res) => {
+      try {
+        const validatedData = insertCategorySchema.parse(req.body);
+        const category = await storage.createCategory(validatedData);
+        res.status(201).json(category);
+      } catch (error) {
+        if (error instanceof z.ZodError) {
+          return res.status(400).json({ 
+            error: "Validation failed",
+            details: error.errors
+          });
+        }
+        res.status(500).json({ error: "Failed to create category" });
+      }
+    }
+  );
+
+  app.get("/api/admin/inquiries", 
+    authenticateToken, 
+    requireRole(["super_admin", "admin"]), 
+    async (req, res) => {
+      try {
+        const inquiries = await storage.getInquiries();
+        res.json(inquiries);
+      } catch (error) {
+        res.status(500).json({ error: "Failed to fetch inquiries" });
+      }
+    }
+  );
+
   // Categories
   app.get("/api/categories", async (req, res) => {
     try {
@@ -66,21 +204,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/products", async (req, res) => {
-    try {
-      const validatedData = insertProductSchema.parse(req.body);
-      const product = await storage.createProduct(validatedData);
-      res.status(201).json(product);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ 
-          error: "Validation failed",
-          details: error.errors
-        });
+  app.post("/api/products", 
+    authenticateToken, 
+    requireRole(["super_admin", "admin"]), 
+    async (req, res) => {
+      try {
+        const validatedData = insertProductSchema.parse(req.body);
+        const product = await storage.createProduct(validatedData);
+        res.status(201).json(product);
+      } catch (error) {
+        if (error instanceof z.ZodError) {
+          return res.status(400).json({ 
+            error: "Validation failed",
+            details: error.errors
+          });
+        }
+        res.status(500).json({ error: "Failed to create product" });
       }
-      res.status(500).json({ error: "Failed to create product" });
     }
-  });
+  );
 
   // Sliders
   app.get("/api/sliders", async (req, res) => {

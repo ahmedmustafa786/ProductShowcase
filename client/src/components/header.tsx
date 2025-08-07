@@ -1,9 +1,20 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { Search, Phone, ShoppingCart, Menu, X } from "lucide-react";
+import { Search, Phone, ShoppingCart, Menu, X, User, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useAuth } from "@/lib/auth";
+import LoginModal from "./login-modal";
+import RegisterModal from "./register-modal";
 import BulkInquiryModal from "./bulk-inquiry-modal";
 
 export default function Header() {
@@ -12,6 +23,10 @@ export default function Header() {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [showBulkInquiry, setShowBulkInquiry] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showRegisterModal, setShowRegisterModal] = useState(false);
+  const { user, logout } = useAuth();
+
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,6 +106,53 @@ export default function Header() {
                 <ShoppingCart className="mr-2 h-4 w-4" />
                 Bulk Inquiry
               </Button>
+
+              {user ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" className="flex items-center space-x-2">
+                      <User className="h-4 w-4" />
+                      <span>{user.fullName}</span>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuLabel>
+                      <div>
+                        <p>{user.fullName}</p>
+                        <p className="text-xs text-muted-foreground">{user.email}</p>
+                        <p className="text-xs text-muted-foreground capitalize">{user.role.replace('_', ' ')}</p>
+                      </div>
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {(user.role === "admin" || user.role === "super_admin") && (
+                      <DropdownMenuItem asChild>
+                        <Link href="/admin">Admin Panel</Link>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={logout}>
+                      <LogOut className="mr-2 h-4 w-4" />
+                      Logout
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <div className="flex space-x-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => setShowLoginModal(true)}
+                  >
+                    Sign In
+                  </Button>
+                  <Button
+                    className="bg-accent hover:bg-accent/90 text-white"
+                    onClick={() => setShowRegisterModal(true)}
+                  >
+                    Register
+                  </Button>
+                </div>
+              )}
+
+
               <Link href="/contact">
                 <Button className="bg-primary hover:bg-primary/90" data-testid="button-contact">
                   <Phone className="mr-2 h-4 w-4" />
@@ -159,6 +221,24 @@ export default function Header() {
       <BulkInquiryModal
         open={showBulkInquiry}
         onClose={() => setShowBulkInquiry(false)}
+      />
+
+      <LoginModal
+        isOpen={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        onSwitchToRegister={() => {
+          setShowLoginModal(false);
+          setShowRegisterModal(true);
+        }}
+      />
+
+      <RegisterModal
+        isOpen={showRegisterModal}
+        onClose={() => setShowRegisterModal(false)}
+        onSwitchToLogin={() => {
+          setShowRegisterModal(false);
+          setShowLoginModal(true);
+        }}
       />
     </>
   );
