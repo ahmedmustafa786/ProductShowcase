@@ -51,7 +51,7 @@ export default function Products() {
   };
 
   const handleCategoryChange = (category: string) => {
-    setSelectedCategory(category);
+    setSelectedCategory(category === "all" ? "" : category);
     setTimeout(updateURL, 0);
   };
 
@@ -126,14 +126,14 @@ export default function Products() {
             </form>
             
             <Select
-              value={selectedCategory}
+              value={selectedCategory || "all"}
               onValueChange={handleCategoryChange}
             >
               <SelectTrigger data-testid="select-category-filter">
                 <SelectValue placeholder="All Categories" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Categories</SelectItem>
+                <SelectItem value="all">All Categories</SelectItem>
                 {categories.map((category) => (
                   <SelectItem key={category.id} value={category.slug}>
                     {category.name}
