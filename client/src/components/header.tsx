@@ -25,6 +25,7 @@ export default function Header() {
     { href: "/products", label: "Products" },
     { href: "/catalog", label: "Catalog" },
     { href: "/contact", label: "Contact" },
+    { href: "/admin", label: "Admin" }, // Added Admin link
   ];
 
   return (

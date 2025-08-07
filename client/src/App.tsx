@@ -8,6 +8,7 @@ import Products from "@/pages/products";
 import ProductDetail from "@/pages/product-detail";
 import Catalog from "@/pages/catalog";
 import Contact from "@/pages/contact";
+import Admin from "@/pages/admin";
 import NotFound from "@/pages/not-found";
 import Header from "@/components/header";
 import Footer from "@/components/footer";
@@ -23,6 +24,7 @@ function Router() {
           <Route path="/product/:slug" component={ProductDetail} />
           <Route path="/catalog" component={Catalog} />
           <Route path="/contact" component={Contact} />
+          <Route path="/admin" component={Admin} />
           <Route component={NotFound} />
         </Switch>
       </main>
